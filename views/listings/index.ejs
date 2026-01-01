@@ -1,0 +1,90 @@
+<% layout("/layouts/boilerplate") %>
+
+<h3>All Listings</h3>
+
+<!-- 🎯 Filter Form -->
+<form class="row g-2 mb-3" action="/listings" method="GET">
+  <div class="col-md-4">
+    <input
+      type="text"
+      class="form-control"
+      name="search"
+      placeholder="Search by title / location / country"
+      value="<%= typeof search !== 'undefined' ? search : '' %>"
+    />
+  </div>
+
+  <div class="col-md-3">
+    <select class="form-select" name="country">
+      <option value="">All Countries</option>
+      <option value="United States"
+  <%= (typeof country !== 'undefined' && country === 'United States') ? 'selected' : '' %>>
+  United States
+</option>
+
+<option value="Italy"
+  <%= (typeof country !== 'undefined' && country === 'Italy') ? 'selected' : '' %>>
+  Italy
+</option>
+
+<option value="Mexico"
+  <%= (typeof country !== 'undefined' && country === 'Mexico') ? 'selected' : '' %>>
+  Mexico
+</option>
+
+<option value="United Kingdom"
+  <%= (typeof country !== 'undefined' && country === 'United Kingdom') ? 'selected' : '' %>>
+  United Kingdom
+</option>
+
+      <!-- jo bhi countries tum use kar rahi ho, add kar sakti ho -->
+    </select>
+  </div>
+
+  <div class="col-md-2">
+    <input
+      type="number"
+      class="form-control"
+      name="minPrice"
+      placeholder="Min ₹"
+      value="<%= typeof minPrice !== 'undefined' ? minPrice : '' %>"
+    />
+  </div>
+
+  <div class="col-md-2">
+    <input
+      type="number"
+      class="form-control"
+      name="maxPrice"
+      placeholder="Max ₹"
+      value="<%= typeof maxPrice !== 'undefined' ? maxPrice : '' %>"
+    />
+  </div>
+
+  <div class="col-md-1 d-grid">
+    <button class="btn btn-dark" type="submit">Filter</button>
+  </div>
+</form>
+
+<div class="row row-cols-lg-3 row-cols-md-2 row-cols-sm-1">
+  <% for (let listing of allListings) { %>
+    <div class="card col mb-3">
+      <img
+        src="<%= listing.image %>"
+        class="card-img-top"
+        alt="listing image"
+        style="height: 20rem; object-fit: cover;"
+      />
+      <div class="card-body">
+        <p class="card-text mb-1">
+          <b><%= listing.title %></b><br />
+          ₹ <%= listing.price.toLocaleString("en-IN") %> / night
+        </p>
+        <small class="text-muted">
+          <%= listing.location %>, <%= listing.country %>
+        </small>
+      </div>
+    </div>
+  <% } %>
+</div>
+
