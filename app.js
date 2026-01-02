@@ -1,7 +1,4 @@
 // app.js
-
-const flash = require("connect-flash");
-
 const express = require("express");
 const app = express();
 
@@ -11,18 +8,20 @@ const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 
 const session = require("express-session");
+const flash = require("connect-flash");
+
 const passport = require("passport");
 const LocalStrategy = require("passport-local");
 
 const User = require("./models/User");
 const Listing = require("./models/listing");
 
-// ---------------- DB ----------------
+// ---------------- DATABASE ----------------
 const MONGO_URL = "mongodb://127.0.0.1:27017/Wonderlust";
 
 mongoose
   .connect(MONGO_URL)
-  .then(() => console.log("connected to DB"))
+  .then(() => console.log("✅ DB Connected"))
   .catch((err) => console.log(err));
 
 // ---------------- VIEW ENGINE ----------------
@@ -42,12 +41,12 @@ const sessionConfig = {
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    maxAge: 1000 * 60 * 60 * 24,
+    maxAge: 1000 * 60 * 60 * 24, // 1 day
   },
 };
 
 app.use(session(sessionConfig));
-app.use(flash());               
+app.use(flash());
 
 // ---------------- PASSPORT ----------------
 app.use(passport.initialize());
@@ -57,7 +56,7 @@ passport.use(new LocalStrategy(User.authenticate()));
 passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
 
-// ---------------- GLOBAL Flask ----------------
+// ---------------- GLOBAL VARIABLES ----------------
 app.use((req, res, next) => {
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
@@ -65,31 +64,36 @@ app.use((req, res, next) => {
   next();
 });
 
-
 // ---------------- AUTH MIDDLEWARES ----------------
-
-// only logged in
 const isLoggedIn = (req, res, next) => {
   if (!req.isAuthenticated()) {
+    req.flash("error", "You must be logged in!");
     return res.redirect("/login");
   }
   next();
 };
 
-// only owner
 const isOwner = async (req, res, next) => {
   let { id } = req.params;
   let listing = await Listing.findById(id);
 
   if (!listing.owner.equals(req.user._id)) {
+    req.flash("error", "Permission denied!");
     return res.redirect(`/listings/${id}`);
   }
   next();
 };
 
-// ---------------- AUTH ROUTES ----------------
+// ---------------- STEP–1 ROOT ROUTE ----------------
+app.get("/", (req, res) => {
+  res.redirect("/listings");
+});
 
-// REGISTER
+// ==================================================
+// 🔐 STEP–2 AUTH ROUTES
+// ==================================================
+
+// -------- REGISTER --------
 app.get("/register", (req, res) => {
   res.render("users/register");
 });
@@ -97,15 +101,23 @@ app.get("/register", (req, res) => {
 app.post("/register", async (req, res) => {
   try {
     let { username, password } = req.body;
-    let newUser = new User({ username });
-    await User.register(newUser, password);
-    res.redirect("/listings");
+
+    const newUser = new User({ username });
+    const registeredUser = await User.register(newUser, password);
+
+    // auto login after register
+    req.login(registeredUser, (err) => {
+      if (err) return next(err);
+      req.flash("success", "Welcome to Wonderlust!");
+      res.redirect("/listings");
+    });
   } catch (e) {
-    res.send(e.message);
+    req.flash("error", e.message);
+    res.redirect("/register");
   }
 });
 
-// LOGIN
+// -------- LOGIN --------
 app.get("/login", (req, res) => {
   res.render("users/login");
 });
@@ -114,26 +126,26 @@ app.post(
   "/login",
   passport.authenticate("local", {
     failureRedirect: "/login",
+    failureFlash: "Invalid username or password",
   }),
   (req, res) => {
+    req.flash("success", "Welcome back!");
     res.redirect("/listings");
   }
 );
-// ---------------- ROOT ROUTE (HOME FIX) ----------------
-app.get("/", (req, res) => {
-  res.redirect("/listings");
-});
 
-
-// LOGOUT
+// -------- LOGOUT --------
 app.get("/logout", (req, res, next) => {
   req.logout(function (err) {
     if (err) return next(err);
+    req.flash("success", "Logged out successfully!");
     res.redirect("/listings");
   });
 });
 
-// ---------------- LISTINGS ----------------
+// ==================================================
+// 📦 LISTINGS ROUTES
+// ==================================================
 
 // INDEX
 app.get("/listings", async (req, res) => {
@@ -146,23 +158,27 @@ app.get("/listings/new", isLoggedIn, (req, res) => {
   res.render("listings/new");
 });
 
-// CREATE ⭐ owner save (STEP 2.2)
+// CREATE
 app.post("/listings", isLoggedIn, async (req, res) => {
   const newListing = new Listing(req.body.listing);
   newListing.owner = req.user._id;
   await newListing.save();
+  req.flash("success", "New listing created!");
   res.redirect("/listings");
 });
 
-// SHOW ⭐ STEP 2.4 (isOwner flag)
+// SHOW
 app.get("/listings/:id", async (req, res) => {
   let { id } = req.params;
   const listing = await Listing.findById(id).populate("owner");
 
-  const isOwner =
+  const isOwnerFlag =
     req.user && listing.owner.equals(req.user._id);
 
-  res.render("listings/show", { listing, isOwner });
+  res.render("listings/show", {
+    listing,
+    isOwner: isOwnerFlag,
+  });
 });
 
 // EDIT
@@ -176,6 +192,7 @@ app.get("/listings/:id/edit", isLoggedIn, isOwner, async (req, res) => {
 app.put("/listings/:id", isLoggedIn, isOwner, async (req, res) => {
   let { id } = req.params;
   await Listing.findByIdAndUpdate(id, { ...req.body.listing });
+  req.flash("success", "Listing updated!");
   res.redirect(`/listings/${id}`);
 });
 
@@ -183,10 +200,11 @@ app.put("/listings/:id", isLoggedIn, isOwner, async (req, res) => {
 app.delete("/listings/:id", isLoggedIn, isOwner, async (req, res) => {
   let { id } = req.params;
   await Listing.findByIdAndDelete(id);
+  req.flash("success", "Listing deleted!");
   res.redirect("/listings");
 });
 
 // ---------------- SERVER ----------------
 app.listen(8080, () => {
-  console.log("Server running on port 8080");
+  console.log("🚀 Server running on port 8080");
 });
